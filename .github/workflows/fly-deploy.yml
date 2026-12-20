@@ -2,13 +2,104 @@
 
 name: Fly Deploy
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
 
 jobs:
+  django_validation:
+    name: Django validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DEBUG: "True"
+      DATABASE_URL: "sqlite:///:memory:"
+      SECRET_KEY: "ci-only-django-key"
+      SENTRY_DSN: ""
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check Django configuration
+        run: python manage.py check
+
+  django_tests:
+    name: Django tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DEBUG: "True"
+      DATABASE_URL: "sqlite:///:memory:"
+      SECRET_KEY: "ci-only-django-key"
+      SENTRY_DSN: ""
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run the full Django test suite
+        run: >-
+          python manage.py test --noinput
+          --testrunner=hrcodes.ci_test_runner.NonEmptyDiscoverRunner
+          --top-level-directory . apps/archive apps/blog apps/pages
+
+  docker_build:
+    name: Docker build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the production Dockerfile
+        run: docker build --file Dockerfile .
+
+  ci_required:
+    name: CI required checks
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs: [django_validation, django_tests, docker_build]
+    if: ${{ always() }}
+    steps:
+      - name: Require all CI jobs to succeed
+        env:
+          DJANGO_VALIDATION_RESULT: ${{ needs.django_validation.result }}
+          DJANGO_TESTS_RESULT: ${{ needs.django_tests.result }}
+          DOCKER_BUILD_RESULT: ${{ needs.docker_build.result }}
+        shell: bash
+        run: |
+          printf 'Django validation: %s\nDjango tests: %s\nDocker build: %s\n' \
+            "${DJANGO_VALIDATION_RESULT:-missing}" \
+            "${DJANGO_TESTS_RESULT:-missing}" \
+            "${DOCKER_BUILD_RESULT:-missing}"
+
+          if [[ "$DJANGO_VALIDATION_RESULT" != success ||
+                "$DJANGO_TESTS_RESULT" != success ||
+                "$DOCKER_BUILD_RESULT" != success ]]; then
+            echo "All three CI jobs must succeed."
+            exit 1
+          fi
+
   deploy:
     name: Deploy app
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency: deploy-group    # optional: ensure only one action runs at a time
     steps:
