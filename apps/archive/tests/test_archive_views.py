@@ -8,11 +8,11 @@ class TestArchiveViews(TestCase):
         
     def test_can_load_base_archive_template(self):
         response = self.client.get(self.base_url)
-        self.assertEquals(response.status_code, 200)
+        self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'archive/base_archive.html')
         
     def test_can_load_archive_template(self):
         response = self.client.get(self.base_url)
-        self.assertEquals(response.status_code, 200)
+        self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'archive/archive.html')
         

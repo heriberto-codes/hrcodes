@@ -2,48 +2,231 @@
 
 name: Fly Deploy
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
       - main
 
 jobs:
+  django_validation:
+    name: Django validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DEBUG: "True"
+      DATABASE_URL: "sqlite:///:memory:"
+      SECRET_KEY: "ci-only-django-key"
+      SENTRY_DSN: ""
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check Django configuration
+        run: python manage.py check
+
+  django_tests:
+    name: Django tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      DEBUG: "True"
+      DATABASE_URL: "sqlite:///:memory:"
+      SECRET_KEY: "ci-only-django-key"
+      SENTRY_DSN: ""
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Run the full Django test suite
+        run: >-
+          python manage.py test --noinput
+          --testrunner=hrcodes.ci_test_runner.NonEmptyDiscoverRunner
+          --top-level-directory . apps/archive apps/blog apps/pages
+
+  docker_build:
+    name: Docker build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build the production Dockerfile
+        run: docker build --file Dockerfile .
+
+  ci_required:
+    name: CI required checks
+    runs-on: ubuntu-latest
+    permissions: {}
+    needs: [django_validation, django_tests, docker_build]
+    if: ${{ always() }}
+    steps:
+      - name: Require all CI jobs to succeed
+        env:
+          DJANGO_VALIDATION_RESULT: ${{ needs.django_validation.result }}
+          DJANGO_TESTS_RESULT: ${{ needs.django_tests.result }}
+          DOCKER_BUILD_RESULT: ${{ needs.docker_build.result }}
+        shell: bash
+        run: |
+          printf 'Django validation: %s\nDjango tests: %s\nDocker build: %s\n' \
+            "${DJANGO_VALIDATION_RESULT:-missing}" \
+            "${DJANGO_TESTS_RESULT:-missing}" \
+            "${DOCKER_BUILD_RESULT:-missing}"
+
+          if [[ "$DJANGO_VALIDATION_RESULT" != success ||
+                "$DJANGO_TESTS_RESULT" != success ||
+                "$DOCKER_BUILD_RESULT" != success ]]; then
+            echo "All three CI jobs must succeed."
+            exit 1
+          fi
+
   deploy:
     name: Deploy app
+    needs: ci_required
+    if: >-
+      ${{ github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          needs.ci_required.result == 'success' &&
+          vars.FLY_PRODUCTION_DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
-    concurrency: deploy-group    # optional: ensure only one action runs at a time
+    permissions:
+      contents: read
+      actions: read
+    environment: production
+    concurrency:
+      group: deploy-group
+      cancel-in-progress: false
+      queue: max
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        id: checkout_release
         with:
-          python-version: '3.13'
-      - name: Set Environment Variables
-        run: |
-          echo "DATABASE_URL=${{ secrets.DATABASE_URL }}" >> $GITHUB_ENV
-          echo "SECRET_KEY=${{ secrets.SECRET_KEY }}" >> $GITHUB_ENV
-          echo "SENTRY_DSN=${{ secrets.SENTRY_DSN }}" >> $GITHUB_ENV
-          echo "AWS_ACCESS_KEY_ID=${{ secrets.AWS_ACCESS_KEY_ID }}" >> $GITHUB_ENV
-          echo "AWS_SECRET_ACCESS_KEY=${{ secrets.AWS_SECRET_ACCESS_KEY }}" >> $GITHUB_ENV
-          echo "AWS_STORAGE_BUCKET_NAME=${{ secrets.AWS_STORAGE_BUCKET_NAME }}" >> $GITHUB_ENV
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - name: Install Python Dependencies
-        run: |
-          python -m venv env
-          source env/bin/activate
-          pip install -r requirements.txt
-      - name: Run collectstatic
-        run: |
-          source env/bin/activate
-          python manage.py collectstatic --noinput
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SECRET_KEY: ${{ secrets.SECRET_KEY }}
-      - run: flyctl deploy --remote-only
+        id: setup_flyctl
+        with:
+          version: "0.5.36"
+      - name: Build and push the release image
+        id: build_release
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SECRET_KEY: ${{ secrets.SECRET_KEY }}
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          AWS_STORAGE_BUCKET_NAME: ${{ secrets.AWS_STORAGE_BUCKET_NAME }}
+          NO_COLOR: "1"
+        shell: bash
+        run: |
+          image_label="git-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          build_log="$RUNNER_TEMP/fly-release-build.log"
+          flyctl deploy --config fly.toml --remote-only --build-only --push \
+            --image-label "$image_label" 2>&1 | tee "$build_log"
+
+          image="$(awk '$1 == "image:" { print $2 }' "$build_log")"
+          if [[ "$image" != "registry.fly.io/hrcodes:$image_label" ]]; then
+            echo "::error::Fly did not report the expected release image for $GITHUB_SHA."
+            exit 1
+          fi
+          printf 'image=%s\n' "$image" >> "$GITHUB_OUTPUT"
+          printf 'Commit `%s`\n\nCandidate image `%s`\n' "$GITHUB_SHA" "$image" >> "$GITHUB_STEP_SUMMARY"
+      - name: Resolve the published image digest
+        id: resolve_release_image
+        timeout-minutes: 2
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RELEASE_IMAGE: ${{ steps.build_release.outputs.image }}
+        shell: bash
+        run: |
+          DOCKER_CONFIG="$(mktemp -d "$RUNNER_TEMP/fly-registry.XXXXXX")"
+          export DOCKER_CONFIG
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          flyctl auth docker
+          digest="$(docker buildx imagetools inspect "$RELEASE_IMAGE" --format '{{json .Manifest}}' | jq -er '
+            if has("manifests") then
+              [.manifests[] | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest]
+              | if length == 1 then .[0] else error("Expected one Linux amd64 image manifest") end
+            else .digest end
+            | select(type == "string" and test("^sha256:[0-9a-f]{64}$"))
+          ')"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Candidate digest `%s`\n' "$digest" >> "$GITHUB_STEP_SUMMARY"
+      - name: Confirm the release is still the tip of main
+        id: confirm_main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')"
+          if [[ "$main_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::Refusing to deploy $GITHUB_SHA because main is at $main_sha."
+            exit 1
+          fi
+      - name: Deploy the release image
+        id: deploy_release
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          FLY_EMIT_RELEASE_JSON: "1"
+          NO_COLOR: "1"
+          RELEASE_DIGEST: ${{ steps.resolve_release_image.outputs.digest }}
+        shell: bash
+        run: |
+          flyctl deploy --config fly.toml --image "registry.fly.io/hrcodes@$RELEASE_DIGEST" \
+            | tee "$RUNNER_TEMP/fly-deployed-release.log"
+      - name: Verify the Fly release, homepage, and stylesheet
+        id: verify_release
+        timeout-minutes: 7
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          RELEASE_IMAGE: ${{ steps.build_release.outputs.image }}
+          RELEASE_DIGEST: ${{ steps.resolve_release_image.outputs.digest }}
+        run: python3 scripts/verify_fly_release.py
+      - name: Retain the verified release for recovery
+        id: retain_release
+        uses: actions/upload-artifact@v7
+        with:
+          name: hrcodes-verified-production-release-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-fly-release.json
+          if-no-files-found: error
+      - name: Report release failure and recovery evidence
+        if: ${{ failure() }}
+        timeout-minutes: 3
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_IMAGE: ${{ steps.build_release.outputs.image }}
+          RELEASE_DIGEST: ${{ steps.resolve_release_image.outputs.digest }}
+          DEPLOY_OUTCOME: ${{ steps.deploy_release.outcome }}
+          FAILED_PHASE: >-
+            ${{ steps.checkout_release.outcome == 'failure' && 'Release checkout' ||
+                steps.setup_flyctl.outcome == 'failure' && 'Fly CLI setup' ||
+                steps.build_release.outcome == 'failure' && 'Image build' ||
+                steps.resolve_release_image.outcome == 'failure' && 'Image digest lookup' ||
+                steps.confirm_main.outcome == 'failure' && 'Main revision guard' ||
+                steps.deploy_release.outcome == 'failure' && 'Fly deployment or migration' ||
+                steps.verify_release.outcome == 'failure' && 'Fly revision or live verification' ||
+                steps.retain_release.outcome == 'failure' && 'Verified release artifact upload' ||
+                'Deployment job' }}
+        shell: bash
+        run: |
+          printf '\n### Release failed\n\nCommit `%s`\n\nCandidate image `%s`\n\nFailed phase `%s`\n\n' \
+            "$GITHUB_SHA" "${RELEASE_IMAGE:-unavailable}" "$FAILED_PHASE" >> "$GITHUB_STEP_SUMMARY"
+          if [[ -f scripts/verify_fly_release.py ]]; then
+            python3 scripts/verify_fly_release.py report-failure
+          else
+            echo 'The verifier was unavailable for the last verified image lookup.' >> "$GITHUB_STEP_SUMMARY"
+          fi
 
