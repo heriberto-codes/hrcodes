@@ -1,0 +1,2 @@
+Temporary test fixture for the main branch ruleset.
+The pull request verifies that GitHub blocks merging while the required CI summary is missing.
