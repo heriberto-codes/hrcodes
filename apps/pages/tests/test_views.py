@@ -1591,6 +1591,7 @@ class TestViews(TestCase):
             'https://changefoodforgood.org/',
             'https://github.com/hroman-codes/cThink',
             'https://github.com/heriberto-codes/turtle_ai',
+            'https://turtle-ai-docs.fly.dev',
             'https://github.com/heriberto-codes/turtle_ai/blob/'
             '04c7a3f732cac0f272eba7c9b031035cfe3eccb0/'
             'docs/system/workflow.md',
@@ -1711,7 +1712,7 @@ class TestViews(TestCase):
         self.assertEqual(
             [node['attrs']['href'] for node in
              parser.find_all('a', within=turtle)],
-            list(artifact_urls[-3:]),
+            list(artifact_urls[-4:]),
         )
 
         # Both groups and indexes are available before enhancement runs.
