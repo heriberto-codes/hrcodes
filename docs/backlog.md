@@ -14,6 +14,8 @@
 - [x] Centralize published-post filtering across public blog and homepage queries
 - [x] Add security regression coverage for inquiry throttling, like mutations, and draft exposure
 - [x] Preserve the admin-only rich-text trust boundary and validate external URL schemes if authoring expands
+- [x] Harden the GitHub Actions and Fly.io release pipeline
+  - Pin workflow actions, retire unused repository credentials, and require independent review of release changes when a second maintainer is available.
 
 ## Client Improvements
 
