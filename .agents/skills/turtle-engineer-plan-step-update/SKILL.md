@@ -3,7 +3,10 @@ name: turtle-engineer-plan-step-update
 description: Use this to safely mark the current plan step as complete only after the full loop (EXECUTE → VERIFY → ENGINEER CHECKPOINT → TEST → DEBUG if needed) has passed, ensuring strict state integrity. Do not use for planning, implementation, debugging, or partial progress.
 ---
 
-## Always read
+## Required context
+
+Load `architecture.md` and `repo_map.md` under [foundation context reuse](../../../docs/system/rules.md#foundation-context-reuse) on every invocation: check repository/file fingerprints, reuse only matching available context, otherwise read fresh. This qualifies later foundation-read instructions too; preserve the missing-file rules below and all other input/gate freshness requirements.
+
 - `AGENTS.md` (or legacy `agents.md` only when `AGENTS.md` is absent)
 - architecture.md
 - repo_map.md
@@ -15,8 +18,8 @@ Use ONLY after the current plan step has successfully passed:
 
 - EXECUTE
 - VERIFY (PASS)
-- ENGINEER CHECKPOINT (PASS)
-- TEST (completed)
+- ENGINEER CHECKPOINT (verifiable PASS)
+- TEST (coverage satisfied, applicable validation passed, no unresolved blockers)
 - DEBUG (if needed)
 
 This step marks the plan step as complete before moving to the next one.
@@ -28,16 +31,20 @@ Do NOT run this step unless ALL of the following have completed successfully:
 
 - EXECUTE
 - VERIFY returned PASS
-- ENGINEER CHECKPOINT returned PASS
-- TEST completed
+- ENGINEER CHECKPOINT meets the [shared PASS rule](../../../docs/system/rules.md#checkpoint-pass-evidence) for the first unchecked step and its current implementation
+- TEST completed with passing applicable validation and no unresolved expectations, requirement conflicts, or associated-brief blockers
 - DEBUG completed (if required)
 
-If ANY of these are incomplete or failed:
+If ANY of these are incomplete, failed, or blocked (including required checks that could not run):
 
 - STOP immediately
 - Do NOT update the plan
 - Return control to the appropriate step:
   → EXECUTE / VERIFY / ENGINEER CHECKPOINT / TEST / DEBUG
+
+If the evaluated answers or explicit checkpoint PASS are missing, unverifiable, or stale, leave the checkbox unchecked and return to ENGINEER CHECKPOINT. Return to VERIFY first if its review is missing or stale. Apply this guard even when PLAN STEP UPDATE is invoked directly or TEST completed in a prior chat.
+
+Implemented tests or a passing subset alone do not establish TEST completion. Missing/conflicting expectations or associated-brief approval/access blockers require clarification/reconciliation through the owning skills, even if every executed test passes. Do not infer intended results or rewrite requirements to clear this gate. No additional controller or persisted TEST status is required; use the existing loop evidence.
 
 ---
 
@@ -87,12 +94,14 @@ Mark the current plan step as complete.
      - no partial implementation
      - no missing behavior
      - VERIFY has no unresolved issues
-     - ENGINEER CHECKPOINT returned PASS
+     - evaluated engineer answers and an explicit checkpoint PASS meet the shared rule for this step and implementation
      - TEST has no failing results
+     - relevant coverage is satisfied and applicable validation has actually passed; no required check is unrun
+     - TEST has no unresolved expectations, requirement conflicts, or associated-brief approval/access blockers
    - If any condition fails:
      → STOP
      → Do NOT mark complete
-     → Return to EXECUTE or DEBUG
+     → Return to the appropriate failed gate or DEBUG for diagnosis; request requirements clarification/reconciliation when expectations are blocked
 
 4. Step mismatch protection:
    - If completed work does NOT match the FIRST unchecked step:
@@ -138,7 +147,7 @@ Mark the current plan step as complete.
 - If multiple unchecked steps exist, update ONLY the FIRST unchecked step
 - If step validation fails → DO NOT update
 - If mismatch detected → DO NOT update
-- do NOT invent completion; require an explicit checkpoint PASS and base the remaining decision on VERIFY and TEST results
+- Require verifiable checkpoint evidence under the shared rule. Use VERIFY and TEST results to assess their respective gates.
 
 ---
 

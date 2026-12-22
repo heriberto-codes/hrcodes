@@ -31,26 +31,21 @@
 
 ## Turtle AI Workflow
 
-This repository includes [Turtle AI](https://github.com/heriberto-codes/turtle_ai) v1.1.0 as a repo-scoped Codex workflow under `.agents/skills/`.
+This repository includes [Turtle AI v2.7.0](https://github.com/heriberto-codes/turtle_ai/releases/tag/v2.7.0) as a project-local Codex workflow. The installation includes all 30 skills under `.agents/skills/`, the four shared workflow documents under `docs/system/`, and the [MIT license notice](docs/licenses/turtle-ai-LICENSE.txt). It is pinned to upstream commit `483f488acbcc385204c9e3b60dea5339c1eab0db`.
 
-After opening the repository in Codex, Turtle commands such as `$turtle-plan`, `$turtle-engineer-execute`, and `$turtle-engineer-verify` are discovered automatically. The required implementation loop is:
+Start a fresh Codex chat in this project to discover the updated skills. The required implementation loop is:
 
 ```text
-EXECUTE -> VERIFY -> ENGINEER CHECKPOINT -> TEST -> DEBUG if needed -> PLAN STEP UPDATE
+EXECUTE -> VERIFY -> ENGINEER CHECKPOINT -> TEST -> PLAN STEP UPDATE
 ```
 
-Foundation context for this project lives in:
+Use DEBUG when a failure needs diagnosis. TEST and PLAN STEP UPDATE require a [verifiable engineer checkpoint PASS](docs/system/rules.md#checkpoint-pass-evidence) for the active step and implementation.
 
-- `agents.md`
-- `architecture.md`
-- `repo_map.md`
+Foundation context for this project lives in [agents.md](agents.md), [architecture.md](architecture.md), and [repo_map.md](repo_map.md).
 
-Workflow and state rules live in `docs/system/`. See the [Engineering Workflow guide](docs/guides/planning_workflow.md) for the command sequence.
+### Choose Your Workflow
 
-Installed from Turtle AI commit `04c7a3f732cac0f272eba7c9b031035cfe3eccb0` (branch `main`).
+- Use the [Engineering Workflow](docs/guides/planning_workflow.md) for maintenance, backend work, and changes with an established design.
+- Use the [Design Workflow](docs/system/design-workflow.md) when you need to explore and approve a design before planning.
 
-The installation includes all 25 Turtle skills, the four shared workflow documents in `docs/system/`, and the MIT license notice in `docs/licenses/turtle-ai-LICENSE.txt`. Start a fresh Codex chat in this project to discover the updated skills.
-
-In v1.1.0, `$turtle-engineer-commit` creates a commit by default. Use `$turtle-engineer-commit message only` to prepare a message without committing. Git finalization uses separately invoked `$turtle-engineer-add`, `$turtle-engineer-commit`, `$turtle-engineer-push`, and optional `$turtle-engineer-pull-request` skills.
-
-The latest upstream revision retains the v1.1.0 version label and renames 13 engineering skills to `turtle-engineer-*`. Foundation, discovery, design, `$turtle-plan`, and `$turtle-engineer-checkpoint` keep their names. The legacy copies of renamed skills have been removed.
+`$turtle-engineer-commit` creates a commit by default. Use `$turtle-engineer-commit message only` to draft a message. Invoke staging, committing, pushing, and optional pull request creation as separate steps.

@@ -10,6 +10,10 @@ DESIGN AUDIT -> SECTION MOCKUPS -> PAGE ASSEMBLY -> DESIGN CHECKPOINT -> BACKLOG
 
 The workflow preserves Turtle AI's ownership principle: AI may inspect, propose, and visualize, but the user decides which direction may move into planning.
 
+## Foundation context
+
+The controller and specialists apply [foundation context reuse](rules.md#foundation-context-reuse) only to `architecture.md` and `repo_map.md`, checking repository/file fingerprints on each invocation and reading fresh when matching context/evidence is unavailable. Preserve their existing missing-foundation fallbacks. This allowance does not cover `workflow-state.md`, audits, specifications, mockups, checkpoints, approval artifacts, or requirements briefs; current workspace inspection, explicit user decisions, and single-writer ownership remain required.
+
 ## When It Applies
 
 Use the design workflow when a feature materially changes a page, screen, user journey, visual system, or interaction pattern.
@@ -41,6 +45,13 @@ Artifacts live in `docs/design/contact_form/`, including isolated mockups and `w
 After approval, continue invoking the controller until it creates or reuses the backlog item and creates the plan. You do not need to run backlog and planning again. The controller stops before production implementation; design approval alone never authorizes application-code changes.
 
 For manual control, the specialist skills are `$turtle-design-audit`, `$turtle-design-mockup`, and `$turtle-design-checkpoint`. See [Stage Contracts](#stage-contracts) for their boundaries and [Automated Mode](#automated-mode) and [Workflow State Contract](#workflow-state-contract) for controller behavior and workspace recovery rules.
+
+To audit an existing interface directly, enter:
+
+```text
+$turtle-design-audit Audit the existing contact form on my portfolio for keyboard accessibility.
+Use feature_slug: contact_form. Inspect the contact page and its frontend files.
+```
 
 Once the plan is ready, continue to [Build One Plan Step at a Time](../guides/planning_workflow.md#build-one-plan-step-at-a-time) in the Engineering Workflow guide. Both paths use the same implementation loop; do not repeat backlog creation or planning.
 
@@ -238,6 +249,12 @@ Approval authorizes planning only. It does not authorize production implementati
 ## Planning Handoff
 
 An approved design is a valid feature source for `turtle-backlog`. The backlog skill creates a concise verb-first item or reuses an equivalent existing item; it must not duplicate the feature.
+
+Optional requirements work through `turtle-clarify` or specialized `turtle-ci-cd` setup assessment can precede or refine design discussion, but an approved requirements brief cannot approve mockups, replace the design checkpoint, or update controller state. When a brief is associated with the feature, backlog and planning read its approved requirements alongside the design evidence and preserve its link. A draft brief, blocking requirements questions, or unverified critical assumptions stop that handoff; design approval cannot bypass them.
+
+Validate optional `requirements_owner` before handoff: supported values are `turtle-clarify` and `turtle-ci-cd`, with absent metadata meaning legacy CLARIFY. Unknown, repeated/conflicting, or ambiguous ownership requires reconciliation rather than guessing from subject matter or changing ownership. Requirements revisions and brief/design conflicts return to the resolved requirements owner and design skills, with renewed approval where material changes occur. CLARIFY dispatches CI/CD-owned briefs without rewriting them, including indirect ticket fallback; CI/CD does not take over explicit/legacy CLARIFY briefs. Setup approval recommends BACKLOG separately and stops; it does not prove working infrastructure or authorize design/implementation/controller changes. The design controller's existing one-transition handoff remains unchanged.
+
+Resolve the associated brief's canonical `feature_slug` before selecting the design directory or plan path. Reconcile it with any explicit/controller slug and existing artifact identity; a mismatch stops the handoff without advancing controller state. Do not derive a different slug from the backlog title and thereby miss an existing design workspace or its approval gate.
 
 When a matching design workspace exists, `turtle-plan` requires `checkpoint.md` and `approved-design.md` to prove approval. It uses the approved design as the source of truth for design decisions. Repository code and `architecture.md` continue to control technical architecture and implementation constraints. Any conflict is recorded in the plan rather than silently resolved.
 

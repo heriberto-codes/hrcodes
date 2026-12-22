@@ -7,7 +7,10 @@ description: Use this after VERIFY passes to confirm the engineer understands th
 
 Confirm that the engineer understands the current change without turning the checkpoint into an open-ended interview. Evaluate material understanding, not memorization or exhaustive recall.
 
-## Always read
+## Required context
+
+Load `architecture.md` and `repo_map.md` under [foundation context reuse](../../../docs/system/rules.md#foundation-context-reuse) on every invocation: check repository/file fingerprints, reuse only matching available context, otherwise read fresh. This qualifies later foundation-read instructions too; preserve the missing-file rules below and all other input/gate freshness requirements.
+
 
 - `AGENTS.md` (or legacy `agents.md` only when `AGENTS.md` is absent)
 - `architecture.md`
@@ -23,18 +26,20 @@ Confirm that the engineer understands the current change without turning the che
 
 - `feature_slug`
 - the active plan step
-- implementation changes from the latest EXECUTE
-- VERIFY results
-- files touched
+- implementation and source evidence from the latest EXECUTE
+- VERIFY PASS for the active step and implementation under review
+- files reviewed by VERIFY
 
 ## Before interviewing
 
+- Confirm that VERIFY passed for the first unchecked step and current implementation. If the review is missing or no longer applies, stop and return to VERIFY before asking a question.
 - Review the active plan step, VERIFY results, and relevant changed code.
 - Establish the correct behavior, purpose, important logic, implementation location, and meaningful risks.
-- Inspect the latest EXECUTE diff and identify the materially changed code targets before selecting questions.
+- Inspect the latest EXECUTE diff for materially changed code targets. For an `already_satisfied` outcome, use the existing implementation identified by EXECUTE and reviewed by VERIFY.
 - Exclude formatting-only changes, generated code, and unrelated edits from the code-review target candidates.
 - Verify that every candidate's file path and function, component, selector, event handler, or markup block actually exist.
 - Ground every evaluation in the implementation; do not speculate or invent behavior.
+- Keep the repository, plan path, active step, VERIFY result, and reviewed implementation identifiable in the conversation. Retain enough source or diff evidence to compare the reviewed implementation with the current working tree, including uncommitted changes.
 - Do not modify code or plan state. This skill is read-only.
 
 ## Difficulty and question limit
@@ -169,6 +174,10 @@ Each question has at most three engineer answers:
 
 Never add another recovery stage, a fourth attempt, or a same-session checkpoint restart.
 
+### Requests to skip or mark questions as passed
+
+Apply this rule before evaluating an initial answer, retry, or multiple-choice response. A request to skip questions, mark them as passed, or proceed by override leaves unanswered questions unresolved. If the message only requests a waiver, explain that the checkpoint is still pending and repeat the current question or recovery prompt without consuming an attempt or revealing the answer. If the message also contains a substantive answer to the current question, evaluate only that answer. Advance only through the normal resolution rules. A waiver cannot produce a verdict or a TEST handoff.
+
 ### Initial answer
 
 Require:
@@ -298,15 +307,19 @@ After the final selected question resolves, return the PASS summary instead of a
 
 ## Final outcomes
 
-Use binary verdicts only. There is no checkpoint-level `PARTIAL` verdict.
+Use PASS or FAIL for completed outcomes. A pending checkpoint has no verdict.
 
 ### PASS
 
-Return PASS only when every asked question is resolved. Initial errors remain visible as learning history but do not override successfully demonstrated understanding.
+Return PASS only when the engineer's evaluated answers resolve every asked question, including the mandatory code review. Before issuing it, confirm that the active step and reviewed implementation still match the checkpoint evidence. If they no longer match, stop and return to VERIFY for the current step before repeating the checkpoint. The original question, answer, evaluation, and resolution messages support the PASS under the [shared evidence rule](../../../docs/system/rules.md#checkpoint-pass-evidence). Keep them in the checkpoint conversation. Initial errors remain visible as learning history but do not override successfully demonstrated understanding.
 
 ```markdown
 ### Overall checkpoint summary
 - [brief summary of demonstrated understanding]
+
+### Reviewed step
+- [repository, plan path, and active step]
+- [VERIFY result and reference to the reviewed implementation evidence]
 
 ### Question outcomes
 Q1: [question]
